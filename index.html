@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Peta Web Flores Timur</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-search@3.0.9/dist/leaflet-search.min.css" />
+    <style>
+        html,
+        body {
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+        }
+
+        #map {
+            flex-grow: 1;
+            width: 100%;
+        }
+
+        .info.legend {
+            padding: 8px;
+            line-height: 22px;
+            font: 14px Arial, Helvetica, sans-serif;
+            background: rgba(255, 255, 255, 0.9);
+            box-shadow: 0 0 15px rgba(0, 0, 0, 0.2);
+            border-radius: 5px;
+        }
+
+        .legend .legend-title {
+            font-weight: bold;
+            margin-bottom: 5px;
+            text-align: center;
+        }
+
+        .leaflet-top,
+        .leaflet-bottom {
+            z-index: 1050 !important;
+        }
+
+        .legend-in-control {
+            display: none;
+        }
+
+        @media (max-width: 768px) {
+            .leaflet-control-legend {
+                display: none !important;
+            }
+
+            .legend-in-control {
+                display: block;
+            }
+
+            .legend-in-control .info.legend {
+                box-shadow: none;
+                border-radius: 0;
+                padding: 10px 0 0 0;
+                margin-top: 10px;
+                border-top: 1px solid #ccc;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="#">Peta Flores Timur</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav"
+                aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="#" id="about-link">Tentang</a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div id="map"></div>
+
+    <div class="modal fade" id="infoModal" tabindex="-1" aria-labelledby="infoModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="infoModalLabel">Informasi Fitur</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body" id="infoModalBody"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet-search@3.0.9/dist/leaflet-search.min.js"></script>
+
+    <script>
+        var map = L.map('map').setView([-8.45, 122.98], 10);
+        var infoModal = new bootstrap.Modal(document.getElementById('infoModal'));
+
+        document.getElementById('about-link').addEventListener('click', function () {
+            document.getElementById('infoModalLabel').textContent = 'Tentang Peta Ini';
+            document.getElementById('infoModalBody').innerHTML = `
+                <p>Nama: Eva Azalia</p>
+                <p>NIM: 24/535987/SV/24358</p>
+                <p>Kelas: A</p>
+            `;
+            infoModal.show();
+        });
+
+        map.createPane('polygonPane'); map.getPane('polygonPane').style.zIndex = 400;
+        map.createPane('linePane'); map.getPane('linePane').style.zIndex = 401;
+        map.createPane('pointPane'); map.getPane('pointPane').style.zIndex = 402;
+
+        var osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap' });
+        var esriSatellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: '&copy; Esri' });
+        osm.addTo(map);
+
+        var districtLayer = L.layerGroup().addTo(map), riverLayer = L.layerGroup().addTo(map), roadLayer = L.layerGroup().addTo(map), toponymyLayer = L.layerGroup().addTo(map);
+
+        function getColor(p) { return p > 30000 ? '#d95f0e' : p > 15000 ? '#fe9929' : '#ffecb3'; }
+        function getRoadWeight(namaUnsur) { switch (namaUnsur) { case 'Jalan Propinsi': return 4; case 'Jalan Kabupaten': return 2.5; case 'Jalan Lain': return 1.5; default: return 1; } }
+        function calculateLength(layer) { var l = 0, L = layer.getLatLngs(); return layer.feature.geometry.type === 'MultiLineString' ? L.forEach(function (n) { for (var e = 0; e < n.length - 1; e++)l += n[e].distanceTo(n[e + 1]) }) : (function () { for (var e = 0; e < L.length - 1; e++)l += L[e].distanceTo(L[e + 1]) })(), l; }
+
+        fetch('data/BATAS_KEC.geojson').then(r => r.json()).then(data => {
+            L.geoJSON(data, { style: f => ({ fillColor: getColor(f.properties.Penduduk), weight: 1.5, opacity: 1, color: 'white', dashArray: '3', fillOpacity: 0.8 }), pane: 'polygonPane', onEachFeature: (f, l) => { if (f.properties && f.properties.WADMKC) { l.bindTooltip(f.properties.WADMKC, { sticky: true }); l.on('click', e => { let p = e.target.feature.properties; document.getElementById('infoModalLabel').textContent = p.WADMKC; document.getElementById('infoModalBody').innerHTML = `<i class="bi bi-people-fill"></i> <strong>Jumlah Penduduk:</strong> ${p.Penduduk.toLocaleString('id-ID')}`; infoModal.show(); }); } } }).addTo(districtLayer);
+            var searchControl = new L.Control.Search({ layer: districtLayer, propertyName: 'WADMKC', initial: false, zoom: 13, marker: false, textPlaceholder: 'Cari Kecamatan...' });
+            map.addControl(searchControl);
+        });
+
+        fetch('data/Sungai.geojson').then(r => r.json()).then(data => { L.geoJSON(data, { style: { color: '#007BFF', weight: 1.5 }, pane: 'linePane', onEachFeature: (f, l) => { let len = calculateLength(l); l.bindPopup(`<strong>Panjang Sungai:</strong><br>${len > 1000 ? (len / 1000).toFixed(2) + " km" : len.toFixed(0) + " m"}`); } }).addTo(riverLayer); });
+        fetch('data/JALANN.geojson').then(r => r.json()).then(data => { L.geoJSON(data, { style: f => ({ color: '#ff0000', weight: getRoadWeight(f.properties.NAMA_UNSUR) }), pane: 'linePane' }).addTo(roadLayer); });
+        fetch('data/toponimi.geojson').then(r => r.json()).then(data => { L.geoJSON(data, { pane: 'pointPane', onEachFeature: (f, l) => { l.on('click', e => { let p = e.target.feature.properties; if (p && p.NAMOBJ) { document.getElementById('infoModalLabel').textContent = "Titik Toponimi"; document.getElementById('infoModalBody').innerHTML = `<strong>Nama Objek:</strong> ${p.NAMOBJ}`; infoModal.show(); } }); } }).addTo(toponymyLayer); });
+
+        function getLegendContent() { let c = ''; c += '<div class="legend-title">Jenis Jalan</div>'; const r = { 'Jalan Propinsi': 4, 'Jalan Kabupaten': 2.5, 'Jalan Lain': 1.5 }; for (const k in r) { c += `<div style="display: flex; align-items: center; margin-top: 4px;"><div style="background-color: #ff0000; width: 20px; height: ${r[k]}px; margin-right: 8px; border-radius: 1px;"></div>${k}</div>`; } c += '<hr style="margin: 8px 0;">'; c += '<div class="legend-title">Hidrografi</div>'; c += '<div style="display: flex; align-items: center; margin-top: 4px;"><div style="background-color: #007BFF; width: 20px; height: 2px; margin-right: 8px; border-radius: 1px;"></div>Sungai</div>'; c += '<hr style="margin: 8px 0;">'; const g = [0, 15e3, 3e4], f = n => n.toLocaleString('id-ID'); c += '<div class="legend-title">Jumlah Penduduk</div>'; for (let i = 0; i < g.length; i++) { const t = g[i], o = g[i + 1], l = `${f(t)}${o ? "&ndash;" + f(o) : "+"}`; c += `<div style="display: flex; align-items: center; margin-top: 4px;"><div style="background-color:${getColor(t + 1)}; width: 20px; height: 18px; margin-right: 8px; border: 1px solid #555;"></div>${l}</div>`; } return c; }
+        var mainLegend = L.control({ position: 'bottomright' });
+        mainLegend.onAdd = function (map) { var div = L.DomUtil.create('div', 'info legend leaflet-control-legend'); div.innerHTML = getLegendContent(); return div; };
+        mainLegend.addTo(map);
+
+        var baseMaps = { "OpenStreetMap": osm, "Esri Satellite": esriSatellite };
+        var overlayMaps = { "Batas Kecamatan": districtLayer, "Sungai": riverLayer, "Jalan": roadLayer, "Toponimi": toponymyLayer };
+        overlayMaps[`<div class="legend-in-control"><div class="info legend">${getLegendContent()}</div></div>`] = L.layerGroup();
+
+        var isMobile = window.innerWidth <= 768;
+        L.control.layers(baseMaps, overlayMaps, { collapsed: isMobile }).addTo(map);
+
+    </script>
+
+</body>
+
+</html>
